@@ -1,7 +1,9 @@
 <div align="center">
 
 # Customer Churn Analytics
-**https://customer-churn-analysis-lyart.vercel.app/?contract=&internet=&payment=&tenure=&senior=**
+
+**[Live Dashboard](https://customer-churn-analysis-lyart.vercel.app/)**
+
 **A retention analytics dashboard for 7,043 telecom customers: who leaves, what it costs, and who to call first.**
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
