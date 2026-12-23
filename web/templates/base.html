@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Customer churn and retention analytics for 7,043 telecom customers: churn drivers, revenue impact, segments and a retention contact list.">
+<title>{% block title %}{% endblock %} · Churn Analytics</title>
+<link rel="icon" href="{{ asset('icon.svg') }}">
+<link rel="preload" href="{{ url_for('static', filename='fonts/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ asset('style.css') }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="side" aria-label="Site">
+    <div class="side-top">
+      <a class="brand" href="{{ url_for('overview') }}">
+        <img src="{{ asset('icon.svg') }}" alt="" width="28" height="28">
+        <span>Churn Analytics<small>Telecom retention</small></span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav" data-nav-toggle>Menu</button>
+    </div>
+    <nav id="nav" class="nav" aria-label="Main">
+      {% set nav_pages = [('overview', 'Overview', 'M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z'),
+                      ('summary', 'Executive summary', 'M5 3h10l4 4v14H5zM8 11h8M8 15h8M8 7h4'),
+                      ('segments', 'Segments', 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z'),
+                      ('customers', 'Customers to contact', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11h5M19.5 8.5v5'),
+                      ('method', 'Method', 'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5')] %}
+      {% for endpoint, label, icon in nav_pages %}
+      <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint or (endpoint == 'customers' and request.endpoint == 'customer_detail') %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon }}"/></svg>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="side-status" aria-label="Data status">
+      <p class="eyebrow">Data status</p>
+      {% if status.row_count %}
+      <p><span class="dot ok" aria-hidden="true"></span>{{ status.row_count|int|num }} customer records</p>
+      <p>{{ status.source }}</p>
+      <p>Loaded {{ status.loaded_at|when }}</p>
+      {% else %}
+      <p>{{ status.source }}</p>
+      {% endif %}
+      <p class="muted">Static snapshot of the IBM sample. Not live data.</p>
+    </div>
+  </aside>
+  <div class="page">
+    <main id="main">{% block main %}{% endblock %}</main>
+    <footer class="foot">
+      <span>Data: IBM Telco Customer Churn sample (fictional company and customers).</span>
+      <span><a href="{{ url_for('method') }}">Methodology</a> · <a href="{{ url_for('report_csv') }}">Download summary CSV</a></span>
+    </footer>
+  </div>
+</div>
+<div class="toast" role="status" aria-live="polite" hidden></div>
+<script src="{{ asset('app.js') }}" defer></script>
+</body>
+</html>

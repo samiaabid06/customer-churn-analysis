@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Segments{% endblock %}
+{% macro dim(name, label, current) %}
+<label class="field"><span>{{ label }}</span><select name="{{ name }}">{% for k, v in dims.items() %}<option value="{{ k }}"{% if k == current %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% block main %}
+{% if top %}
+{% set title = "Highest-churn segment: " ~ top.churn_rate|pct ~ " against " ~ base.churn_rate|pct ~ (" in view" if filtered else " overall") %}
+{% else %}{% set title = "Customer segments" %}{% endif %}
+{{ m.header("Segment comparison", title, "Combine two attributes to find groups that churn far above or below average. Small groups are flagged so a handful of customers is never read as a trend.") }}
+
+<form class="filters" method="get" data-auto aria-label="Segment settings">
+  {{ dim('first', 'Group by', first) }}
+  {{ dim('second', 'Then by', second) }}
+  <label class="field field-s"><span>Smallest group</span><input type="number" name="min_size" min="1" max="5000" value="{{ min_size }}"></label>
+  <label class="field"><span>Sort by</span><select name="sort">
+    {% for k, v in [('churn', 'Churn rate'), ('customers', 'Customers'), ('lost', 'Revenue lost')] %}<option value="{{ k }}"{% if k == sort %} selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select></label>
+  {% for key, value in chosen.items() if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <div class="filter-actions"><button class="btn btn-quiet nojs">Compare</button></div>
+</form>
+<details class="more-filters"{% if filtered %} open{% endif %}>
+  <summary>Limit to a customer group{% if filtered %} ({{ chosen.values()|select|list|length }} active){% endif %}</summary>
+  {{ m.filter_bar(options, chosen, labels, filtered, 'segments', {'first': first, 'second': second, 'min_size': min_size, 'sort': sort}) }}
+</details>
+
+{% if first == second %}
+{{ m.empty("Choose two different groupings", "Both lists are set to " ~ dims[first]|lower ~ ". Change one of them to compare segments.") }}
+{% elif not base.customers %}
+{{ m.empty("No customers match these filters", "Remove a filter to widen the selection.", url_for('segments', first=first, second=second), "Clear filters") }}
+{% elif not rows %}
+{{ m.empty("No segment has " ~ min_size|num ~ " customers or more", "Lower the smallest group size to see results.", url_for('segments', first=first, second=second, min_size=30), "Show groups of 30+") }}
+{% else %}
+
+<section class="kpis kpis-4" aria-label="Segment headline">
+  {{ m.kpi("Segments shown", rows|length|num, "Groups with " ~ min_size|num ~ "+ customers") }}
+  {{ m.kpi("Top segment churn", top.churn_rate|pct, "%.1f"|format(top.churn_rate / base.churn_rate) ~ "× the " ~ base.churn_rate|pct ~ " average", "churned") }}
+  {{ m.kpi("Top segment size", top.customers|num, (top.customers / base.customers * 100)|pct ~ " of customers in view") }}
+  {{ m.kpi("Top segment revenue lost", top.lost_revenue|money, (top.lost_revenue / base.lost_revenue * 100 if base.lost_revenue else none)|pct ~ " of all lost revenue in view") }}
+</section>
+
+<section class="card callout" aria-labelledby="why-h">
+  <h2 id="why-h">Why this segment matters</h2>
+  <p><b>{{ dims[first] }}: {{ top.first|name(first) }} · {{ dims[second] }}: {{ top.second|name(second) }}.</b>
+  {{ top.churned|num }} of {{ top.customers|num }} customers left ({{ top.churn_rate|pct }}; 95% interval {{ top.interval[0]|pct }}–{{ top.interval[1]|pct }}).
+  The segment holds {{ (top.customers / base.customers * 100)|pct }} of customers but {{ (top.churned / base.churned * 100 if base.churned else 0)|pct }} of churned customers and {{ top.lost_revenue|money }} of monthly revenue lost.
+  {% if top.reliability != 'Reliable' %}<b>Treat with caution:</b> this group is small, so its rate could move a lot with a few customers.{% endif %}</p>
+</section>
+
+<section class="card" aria-labelledby="rank-h">
+    <header class="card-head"><div><h2 id="rank-h">Churn rate ranking</h2><p class="sub">Rank is by churn rate. The bar shows churn rate; the grey whisker its 95% confidence interval.</p></div></header>
+    <div class="scroll"><table class="seg-table">
+      <thead><tr><th class="n">Rank</th><th>{{ dims[first] }}</th><th>{{ dims[second] }}</th><th class="n">Customers</th><th class="n">Churn rate</th><th class="wide">Churn rate vs average</th><th>Risk</th><th>Sample</th><th class="n">Lost / month</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      {% set rel = r.churn_rate / base.churn_rate if base.churn_rate else 0 %}
+      <tr>
+        <td class="n">{{ r.position }}</td>
+        <td>{{ r.first|name(first) }}</td>
+        <td>{{ r.second|name(second) }}</td>
+        <td class="n">{{ r.customers|num }}</td>
+        <td class="n"><b>{{ r.churn_rate|pct }}</b></td>
+        <td class="wide"><span class="ci-track" data-tip="{{ r.churn_rate|pct }} (95% CI {{ r.interval[0]|pct }}–{{ r.interval[1]|pct }}) · {{ '%.1f'|format(rel) }}× average">
+          <i class="ci-range" style="left:{{ r.interval[0] }}%;width:{{ r.interval[1] - r.interval[0] }}%"></i>
+          <i class="ci-bar" style="width:{{ r.churn_rate }}%"></i>
+          <i class="rate-avg" style="left:{{ base.churn_rate }}%"></i></span></td>
+        <td>{% if rel >= 1.5 %}{{ m.tier('High') }}{% elif rel >= 1.0 %}{{ m.tier('Moderate') }}{% else %}{{ m.tier('Low') }}{% endif %}</td>
+        <td>{{ m.reliability(r.reliability) }}</td>
+        <td class="n">{{ r.lost_revenue|money }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="note">Risk compares each segment with the average in view: High ≥ 1.5×, Moderate 1–1.5×, Low below average. Sample: Reliable = 100+ customers and an interval under 15 points.</p>
+</section>
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="vol-h">
+    <header class="card-head"><div><h2 id="vol-h">Customer volume</h2><p class="sub">Customers per segment, split by outcome.</p></div></header>
+    <div class="stack-list">
+      {% for r in rows|sort(attribute='customers', reverse=true) %}
+      <div class="stack-row stack-row-tight" data-tip="{{ r.first|name(first) }} · {{ r.second|name(second) }}: {{ r.customers|num }} customers, {{ r.churned|num }} churned">
+        <div class="stack-label"><span>{{ r.first|name(first) }} · {{ r.second|name(second) }}</span></div>
+        <div class="stack-track"><span class="stack-bar" style="width:{{ r.customers / max_customers * 100 }}%">
+          <i class="seg-retained" style="flex:{{ r.customers - r.churned }}"></i><i class="seg-churned" style="flex:{{ r.churned }}"></i></span></div>
+        <div class="stack-value"><b>{{ r.customers|num }}</b></div>
+      </div>
+      {% endfor %}
+    </div>
+    {{ m.legend() }}
+  </section>
+
+  {% if matrix %}
+  <section class="card" aria-labelledby="heat-h">
+  <header class="card-head"><div><h2 id="heat-h">Segment matrix</h2><p class="sub">Every combination, including small ones. Darker cells churn more; hatched cells have fewer than 30 customers.</p></div>
+  <div class="heat-legend" aria-hidden="true"><span>0%</span><i></i><span>70%+</span></div></header>
+  <div class="scroll"><table class="heat">
+    <thead><tr><th>{{ dims[first] }} ↓ / {{ dims[second] }} →</th>{% for c in matrix.cols %}<th class="n">{{ c|name(second) }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in matrix.rows %}<tr><th scope="row">{{ r|name(first) }}</th>
+      {% for c in matrix.cols %}{% set cell = matrix.cells.get((r, c)) %}
+      {% if cell %}
+      {% set level = [((cell.churn_rate / 70) * 6)|round(0, 'ceil')|int, 6]|min %}
+      <td class="n heat-{{ level }}{% if cell.customers < 30 %} heat-small{% endif %}" data-tip="{{ r|name(first) }} · {{ c|name(second) }}: {{ cell.churn_rate|pct }} ({{ cell.churned }} of {{ cell.customers }}){% if cell.customers < 30 %} · too small to rely on{% endif %}"><b>{{ cell.churn_rate|pct(0) }}</b><small>n={{ cell.customers|num }}</small></td>
+      {% else %}<td class="n heat-none">–</td>{% endif %}
+      {% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

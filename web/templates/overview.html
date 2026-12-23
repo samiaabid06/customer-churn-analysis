@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Overview{% endblock %}
+{% block main %}
+{% call m.header("Churn overview", (s.churned|num ~ " of " ~ s.customers|num ~ " customers have left") if s.customers else "No customers match these filters",
+                 "Who leaves, how much monthly revenue goes with them, and where the gaps between groups are largest.") %}
+  <a class="btn btn-quiet" href="{{ url_for('report_csv') }}" data-export="summary report">Download summary CSV</a>
+{% endcall %}
+
+{{ m.filter_bar(options, chosen, labels, filtered, 'overview') }}
+
+{% if not s.customers %}
+{{ m.empty("No customers match these filters", "This combination of filters selects nobody. Remove a filter to widen the selection.", url_for('overview'), "Clear filters") }}
+{% else %}
+
+<section class="kpis" aria-label="Key figures">
+  {{ m.kpi("Total customers", s.customers|num, ("of " ~ overall.customers|num ~ " in the dataset") if filtered else "Every customer in the snapshot") }}
+  {{ m.kpi("Churned customers", s.churned|num, "Left during the observation period", "churned") }}
+  {{ m.kpi("Retained customers", s.retained|num, s.retention_rate|pct ~ " retention rate", "retained") }}
+  {{ m.kpi("Churn rate", s.churn_rate|pct, m.delta(s.churn_rate, overall.churn_rate) if filtered else "Churned ÷ all customers in view") }}
+  {{ m.kpi("Monthly revenue lost", s.lost_revenue|money, "Monthly charges of churned customers") }}
+  {{ m.kpi("Revenue lost", s.lost_share|pct, "of " ~ s.revenue|money ~ " total monthly charges") }}
+</section>
+
+<div class="grid grid-2-1">
+  <section class="card" aria-labelledby="split-h">
+    <header class="card-head"><h2 id="split-h">Churn and retention</h2>{{ m.legend() }}</header>
+    <div class="split">
+      <div class="donut-wrap">
+        {{ m.donut(s.churned, s.customers, s.churn_rate|pct ~ " of customers churned, " ~ s.retention_rate|pct ~ " retained") }}
+        <div class="donut-centre"><b>{{ s.churn_rate|pct }}</b><span>churn rate</span></div>
+      </div>
+      <dl class="split-facts">
+        <div><dt><i class="sw sw-retained"></i>Retained</dt><dd>{{ s.retained|num }}</dd><dd class="muted">{{ s.retention_rate|pct }} · avg {{ s.tenure_stayed|round|int if s.tenure_stayed is not none else 'n/a' }} months so far</dd></div>
+        <div><dt><i class="sw sw-churned"></i>Churned</dt><dd>{{ s.churned|num }}</dd><dd class="muted">{{ s.churn_rate|pct }} · left after {{ s.tenure_left|round|int if s.tenure_left is not none else 'n/a' }} months on average</dd></div>
+      </dl>
+    </div>
+    <div class="revenue-split">
+      <p class="sub">Monthly revenue: {{ s.revenue|money }}</p>
+      <div class="hbar" role="img" aria-label="Retained revenue {{ s.retained_revenue|money }}, lost revenue {{ s.lost_revenue|money }}">
+        <i class="seg-retained" style="flex:{{ s.retained_revenue }}" data-tip="Retained revenue: {{ s.retained_revenue|money }} a month"></i>
+        <i class="seg-churned" style="flex:{{ s.lost_revenue }}" data-tip="Lost revenue: {{ s.lost_revenue|money }} a month ({{ s.lost_share|pct }})"></i>
+      </div>
+      <div class="hbar-labels"><span>{{ s.retained_revenue|money }} retained</span><span>{{ s.lost_revenue|money }} lost ({{ s.lost_share|pct }})</span></div>
+      {% if s.charge_left is not none and s.charge_stayed is not none %}
+      <p class="note">Churned customers paid {{ s.charge_left|cents }} a month on average, against {{ s.charge_stayed|cents }} for retained customers, so revenue loss ({{ s.lost_share|pct }}) runs ahead of customer loss ({{ s.churn_rate|pct }}).</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="ins-h">
+    <header class="card-head"><h2 id="ins-h">Key insights</h2></header>
+    {% if insights %}
+    <ol class="insights">
+      {% for i in insights %}
+      <li>
+        <p class="ins-dim">{{ dims[i.dimension] }}</p>
+        <p><b>{{ i.high.label|name(i.dimension) }}</b> churn at <b>{{ i.high.churn_rate|pct }}</b>, against {{ i.low.churn_rate|pct }} for {{ i.low.label|name(i.dimension) }}{% if i.ratio and i.ratio >= 1.5 %} ({{ '%.1f'|format(i.ratio) }}×){% endif %}.</p>
+        <p class="muted">{{ i.high.customers|num }} customers · {{ i.lost_share|pct(0) }} of lost revenue in view</p>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="note">Compares groups of 100+ customers only. Differences are associations, not proven causes.</p>
+    {% else %}
+    <p class="muted">No group comparison has enough customers (100+ per group) under these filters to support an insight.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="curve-h">
+  <header class="card-head">
+    <div><h2 id="curve-h">Churn rate by months with the company</h2>
+    <p class="sub">Each column is a 3-month tenure band. Dashed line: {{ s.churn_rate|pct }} average for customers in view.</p></div>
+  </header>
+  <div class="curve" role="img" aria-label="Column chart of churn rate for each three-month tenure band. The same values are in the table below the chart.">
+    <div class="axis" aria-hidden="true">{% for t in range(0, curve_max + 1, 20)|reverse %}<span style="bottom:{{ t / curve_max * 100 }}%">{{ t }}%</span>{% endfor %}</div>
+    <div class="plot">
+      {% for t in range(20, curve_max + 1, 20) %}<i class="gl" style="bottom:{{ t / curve_max * 100 }}%"></i>{% endfor %}
+      <div class="cols">
+        {% for b in curve %}
+        <span class="col{% if b.churn_rate is none %} col-empty{% endif %}" tabindex="0" data-tip="{% if b.churn_rate is not none %}Months {{ b.start }}–{{ b.end }}: {{ b.churn_rate|pct }} churn ({{ b.churned|num }} of {{ b.customers|num }}){% else %}Months {{ b.start }}–{{ b.end }}: too few customers to rate ({{ b.customers }}){% endif %}">
+          <i style="height:{{ (b.churn_rate or 0) / curve_max * 100 }}%"></i></span>
+        {% endfor %}
+      </div>
+      <i class="mean" style="bottom:{{ s.churn_rate / curve_max * 100 }}%"></i>
+    </div>
+    <div class="ticks" aria-hidden="true">{% for t in [1, 13, 25, 37, 49, 61, 72] %}<span style="left:{{ (t - 1) / 71 * 100 }}%">{{ t }}</span>{% endfor %}</div>
+    <p class="axis-title" aria-hidden="true">Months with the company</p>
+  </div>
+  <details class="table-view"><summary>Show as a table</summary>
+    <div class="scroll"><table><thead><tr><th>Months</th><th class="n">Customers</th><th class="n">Churned</th><th class="n">Churn rate</th></tr></thead><tbody>
+    {% for b in curve %}<tr><td>{{ b.start }}–{{ b.end }}</td><td class="n">{{ b.customers|num }}</td><td class="n">{{ b.churned|num }}</td><td class="n">{{ b.churn_rate|pct if b.churn_rate is not none else 'Too few' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p class="note">The 11 customers with zero months have not been billed and are left out of this chart.</p>
+  </details>
+</section>
+
+<div class="grid grid-3">
+  {% for column, title, sub in [('Contract', 'Contract distribution', 'Bar length shows customers; the orange part churned.'),
+                                ('InternetService', 'Internet service', 'Fiber customers pay more and churn more.'),
+                                ('PaymentMethod', 'Payment method', 'Automatic payments are associated with lower churn.')] %}
+  <section class="card" aria-labelledby="g-{{ column }}">
+    <header class="card-head"><div><h2 id="g-{{ column }}">{{ title }}</h2><p class="sub">{{ sub }}</p></div></header>
+    {{ m.stacked(groups[column], column) }}
+    {{ m.legend() }}
+  </section>
+  {% endfor %}
+</div>
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="tenure-h">
+    <header class="card-head"><div><h2 id="tenure-h">Tenure bands</h2><p class="sub">Customers and churn by time with the company.</p></div></header>
+    {{ m.stacked(groups['TenureGroup'], 'TenureGroup') }}
+    {{ m.legend() }}
+  </section>
+  <section class="card" aria-labelledby="rev-h">
+    <header class="card-head"><div><h2 id="rev-h">Where lost revenue comes from</h2><p class="sub">Share of the {{ s.lost_revenue|money }} monthly revenue lost, by contract and tenure.</p></div></header>
+    {% for column in ['Contract', 'TenureGroup'] %}
+    <h3 class="mini">{{ dims[column] }}</h3>
+    <div class="rate-list">
+      {% for r in groups[column]|sort(attribute='lost_revenue', reverse=true) %}
+      <div class="rate-row" data-tip="{{ r.label|name(column) }}: {{ r.lost_revenue|money }} a month lost ({{ r.lost_share|pct }} of the total)">
+        <span class="rate-label">{{ r.label|name(column) }}</span>
+        <span class="rate-track"><i class="rate-bar rate-bar-loss" style="width:{{ r.lost_share }}%"></i></span>
+        <b class="rate-value">{{ r.lost_revenue|money }}</b>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="card" aria-labelledby="more-h">
+  <header class="card-head"><div><h2 id="more-h">Churn rate by service and profile</h2>
+  <p class="sub">Bars share one 0–{{ 60 }}% scale. The thin line marks the {{ s.churn_rate|pct }} average.</p></div></header>
+  <div class="grid grid-3 grid-flat">
+    {% for column in ['TechSupport', 'OnlineSecurity', 'ChargeGroup', 'SeniorCitizen', 'PaperlessBilling'] %}
+    <div><h3 class="mini">{{ dims[column] }}</h3>{{ m.rate_bars(groups[column], column, [60, groups[column]|map(attribute='churn_rate')|max]|max, s.churn_rate) }}</div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

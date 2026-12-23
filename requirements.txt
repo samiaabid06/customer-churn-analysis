@@ -1,0 +1,5 @@
+# Runtime dependencies for the web app (also what Vercel installs).
+# For the data pipeline, notebook, MySQL and tests, install requirements-dev.txt.
+Flask>=3.0,<4
+SQLAlchemy>=2.0,<3
+python-dotenv>=1.0

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Customers to contact{% endblock %}
+{% block main %}
+{% call m.header("Retention workflow",
+                 (info.active|num ~ " active " ~ ("customer matches" if info.active == 1 else "customers match") ~ " this profile") if info.active else "No active customers match",
+                 "Only customers who have not churned are listed. Risk tier is the historical churn rate of the customer's segment, not a personal prediction.") %}
+  <a class="btn" href="{{ url_for('customers_csv', sort=sort, **state) }}" data-export="{{ info.active }} customers"{% if not info.active %} aria-disabled="true" tabindex="-1"{% endif %}>Export {{ info.active|num }} to CSV</a>
+{% endcall %}
+
+<form class="filters filters-wide" method="get" data-auto aria-label="Customer filters" role="search">
+  <label class="field field-search"><span>Search customer ID</span><input type="search" name="q" value="{{ crit.search }}" placeholder="e.g. 7590-VHVEG" maxlength="20" pattern="[A-Za-z0-9\-]*" autocomplete="off"></label>
+  <label class="field"><span>Contract</span><select name="contract">
+    <option value="all"{% if not crit.contract %} selected{% endif %}>All contracts</option>
+    {% for c in contracts %}<option{% if c == crit.contract %} selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select></label>
+  <label class="field field-s"><span>Max months</span><input type="number" name="max_tenure" min="0" max="72" value="{{ crit.max_tenure }}"></label>
+  <label class="field field-s"><span>Min charge ($)</span><input type="number" name="min_charge" min="0" max="120" step="0.01" value="{{ '%g'|format(crit.min_charge) }}"></label>
+  <label class="field field-s"><span>Max charge ($)</span><input type="number" name="max_charge" min="0" max="120" step="0.01" value="{{ '%g'|format(crit.max_charge) }}"></label>
+  <label class="field"><span>Internet</span><select name="internet">
+    <option value="">Any</option>{% for v in ['DSL', 'Fiber optic', 'No'] %}<option value="{{ v }}"{% if v == crit.internet %} selected{% endif %}>{{ v|name('InternetService') }}</option>{% endfor %}
+  </select></label>
+  <label class="field"><span>Payment</span><select name="payment">
+    <option value="">Any</option>{% for v in ['Electronic check', 'Mailed check', 'Bank transfer (automatic)', 'Credit card (automatic)'] %}<option{% if v == crit.payment %} selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select></label>
+  <label class="field"><span>Tech support</span><select name="techsupport">
+    <option value="">Any</option>{% for v in ['Yes', 'No', 'No internet service'] %}<option value="{{ v }}"{% if v == crit.techsupport %} selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select></label>
+  <label class="field"><span>Risk tier</span><select name="tier">
+    <option value="">Any</option>{% for v in ['High', 'Moderate', 'Low', 'Unrated'] %}<option{% if v == crit.tier %} selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select></label>
+  <label class="field"><span>Sort by</span><select name="sort">
+    {% for k, v in [('charge', 'Monthly charge (high first)'), ('risk', 'Segment churn (high first)'), ('tenure', 'Tenure (newest first)'), ('id', 'Customer ID')] %}<option value="{{ k }}"{% if k == sort %} selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select></label>
+  <div class="filter-actions">
+    <button class="btn btn-quiet nojs">Find customers</button>
+    {% if not is_default %}<a class="btn btn-quiet" href="{{ url_for('customers') }}">Reset to campaign shortlist</a>{% endif %}
+    <a class="btn btn-quiet" href="{{ url_for('customers', contract='all', max_tenure=72, min_charge=0) }}">All active customers</a>
+  </div>
+</form>
+{% if is_default %}<p class="active-filters"><span class="chip chip-accent">Campaign shortlist</span> Month-to-month, first 12 months, paying $70 or more a month.</p>{% endif %}
+
+{% if not info.active %}
+{{ m.empty("No active customers match", "Allow more months, a wider charge range or fewer filters to widen the search." if not crit.search else "No active customer ID contains “" ~ crit.search ~ "” with these filters. Check the ID or clear the other filters.", url_for('customers', contract='all', max_tenure=72, min_charge=0, q=crit.search) if crit.search else url_for('customers'), "Search all active customers" if crit.search else "Reset to campaign shortlist") }}
+{% else %}
+
+<section class="kpis kpis-4" aria-label="Profile summary">
+  {{ m.kpi("Active customers", info.active|num, "Not yet churned") }}
+  {{ m.kpi("Monthly revenue held", info.revenue|money, "Charges of these active customers") }}
+  {{ m.kpi("Churn rate of this profile", info.churn_rate|pct, m.delta(info.churn_rate, overall.churn_rate), "churned") }}
+  {{ m.kpi("Average tenure", (info.avg_tenure|round(1) ~ " months") if info.avg_tenure is not none else "n/a", "Of the active customers listed") }}
+</section>
+
+<div class="tier-strip" aria-label="Customers in this list by risk tier">
+  {% for t in tiers %}{% if t.customers %}
+  <a class="tier-pill{% if crit.tier == t.tier %} is-on{% endif %}" href="{{ url_for('customers', sort=sort, **dict(state, tier=('' if crit.tier == t.tier else t.tier))) }}">{{ m.tier(t.tier) }} <b>{{ t.customers|num }}</b> <span>{{ t.revenue|money }}/mo</span></a>
+  {% endif %}{% endfor %}
+</div>
+
+<section class="card card-table" aria-labelledby="list-h">
+  <header class="card-head">
+    <div><h2 id="list-h">Customer list</h2><p class="sub">Showing {{ (page - 1) * page_size + 1 }}–{{ [page * page_size, info.active]|min }} of {{ info.active|num }}. Select rows to export only those customers.</p></div>
+    <div class="selection-bar" data-selection hidden>
+      <span data-selection-count>0 selected</span>
+      <a class="btn" href="{{ url_for('customers_csv') }}" data-export-selected data-base="{{ url_for('customers_csv', contract='all', max_tenure=72, min_charge=0, sort=sort) }}">Export selected</a>
+      <button class="btn btn-quiet" type="button" data-clear-selection>Clear selection</button>
+    </div>
+  </header>
+  <div class="scroll"><table class="data-table">
+    <thead><tr>
+      <th class="check"><input type="checkbox" aria-label="Select all customers on this page" data-select-all></th>
+      <th>Customer ID</th><th class="n">Months</th><th class="n">Monthly</th><th class="n">Total billed</th><th>Contract</th><th>Internet</th><th>Tech support</th><th>Payment</th><th>Segment churn</th><th>Risk tier</th>
+    </tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td class="check"><input type="checkbox" value="{{ r.customerID }}" aria-label="Select {{ r.customerID }}" data-select></td>
+        <td><a class="id-link" href="{{ url_for('customer_detail', customer_id=r.customerID, back=request.full_path) }}">{{ r.customerID }}</a></td>
+        <td class="n">{{ r.tenure }}</td>
+        <td class="n">{{ r.MonthlyCharges|cents }}</td>
+        <td class="n">{{ r.TotalCharges|money }}</td>
+        <td>{{ r.Contract }}</td>
+        <td>{{ r.InternetService|name('InternetService') }}</td>
+        <td>{{ r.TechSupport }}</td>
+        <td>{{ r.PaymentMethod }}</td>
+        <td><span class="mini-rate" data-tip="{{ r.seg_rate|pct }} of {{ r.seg_size|num }} customers in this segment churned"><i style="width:{{ r.seg_rate }}%"></i></span>{{ r.seg_rate|pct(0) }}</td>
+        <td>{{ m.tier(r.tier) }}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {% if page > 1 %}<a class="btn btn-quiet" href="{{ url_for('customers', page=page-1, sort=sort, **state) }}">← Previous</a>{% else %}<span></span>{% endif %}
+    <span>Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-quiet" href="{{ url_for('customers', page=page+1, sort=sort, **state) }}">Next →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+<p class="note">Segment churn: share of all customers with the same contract, internet service and tenure band who churned. Segments with fewer than {{ risk_min }} customers are Unrated. Because these customers are part of the history the rate is computed from, use the tier to prioritise outreach, not to forecast individual behaviour.</p>
+{% endif %}
+{% endblock %}

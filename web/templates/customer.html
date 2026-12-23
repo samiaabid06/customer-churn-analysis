@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Customer {{ c.customerID }}{% endblock %}
+{% block main %}
+<p class="crumb"><a href="{{ back or url_for('customers') }}">← Back to customers to contact</a></p>
+{% call m.header("Customer profile", c.customerID, c.Contract ~ " · " ~ c.tenure ~ (" month" if c.tenure == 1 else " months") ~ " with the company · " ~ c.MonthlyCharges|cents ~ " a month") %}
+  {{ m.tier(c.tier) }}
+{% endcall %}
+
+<section class="kpis kpis-4" aria-label="Customer figures">
+  {{ m.kpi("Monthly charge", c.MonthlyCharges|cents, "Average active customer: " ~ overall.charge_stayed|cents) }}
+  {{ m.kpi("Total billed", c.TotalCharges|money, c.tenure ~ " months of billing") }}
+  {{ m.kpi("Segment churn rate", c.seg_rate|pct, c.seg_size|num ~ " customers share this contract, internet service and tenure band", "churned") }}
+  {{ m.kpi("Risk tier", c.tier, "Based on segment history" if c.tier != 'Unrated' else "Segment smaller than " ~ risk_min ~ " customers") }}
+</section>
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="acct-h">
+    <header class="card-head"><h2 id="acct-h">Account</h2></header>
+    <dl class="facts">
+      {% for label, key in [('Contract', 'Contract'), ('Payment method', 'PaymentMethod'), ('Paperless billing', 'PaperlessBilling'), ('Tenure group', 'TenureGroup'), ('Charge group', 'ChargeGroup'), ('Senior citizen', 'SeniorCitizen'), ('Partner', 'Partner'), ('Dependents', 'Dependents'), ('Gender', 'gender')] %}
+      <div><dt>{{ label }}</dt><dd>{{ c[key]|name(key) if key in ('TenureGroup', 'ChargeGroup') else c[key] }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  <section class="card" aria-labelledby="svc-h">
+    <header class="card-head"><h2 id="svc-h">Services</h2></header>
+    <dl class="facts">
+      {% for label, key in [('Phone service', 'PhoneService'), ('Multiple lines', 'MultipleLines'), ('Internet service', 'InternetService'), ('Online security', 'OnlineSecurity'), ('Online backup', 'OnlineBackup'), ('Device protection', 'DeviceProtection'), ('Tech support', 'TechSupport'), ('Streaming TV', 'StreamingTV'), ('Streaming movies', 'StreamingMovies')] %}
+      <div><dt>{{ label }}</dt><dd>{% if c[key] == 'Yes' %}<span class="yes">Yes</span>{% elif c[key] == 'No' %}<span class="no">No</span>{% else %}{{ c[key] }}{% endif %}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="peer-h">
+  <header class="card-head"><div><h2 id="peer-h">How similar customers behaved</h2>
+  <p class="sub">Historical churn of all customers who share each attribute with {{ c.customerID }}. The thin line marks the {{ overall.churn_rate|pct }} overall rate.</p></div></header>
+  <div class="rate-list">
+    {% for p in peers %}
+    <div class="rate-row" data-tip="{{ p.customers|num }} customers with {{ dims[p.dimension]|lower }} = {{ p.value|name(p.dimension) }}: {{ p.churn_rate|pct }} churned">
+      <span class="rate-label">{{ dims[p.dimension] }}: <b>{{ p.value|name(p.dimension) }}</b></span>
+      <span class="rate-track"><i class="rate-bar{% if p.churn_rate > overall.churn_rate %} rate-bar-loss{% endif %}" style="width:{{ p.churn_rate / 60 * 100 if p.churn_rate < 60 else 100 }}%"></i><i class="rate-avg" style="left:{{ overall.churn_rate / 60 * 100 }}%"></i></span>
+      <b class="rate-value">{{ p.churn_rate|pct }}</b>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="note">Attributes above the overall rate are shown in orange. These describe the group, not this person; use them to tailor the conversation (for example, offering tech support or an annual plan).</p>
+</section>
+{% endblock %}

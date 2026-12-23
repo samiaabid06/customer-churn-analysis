@@ -1,0 +1,106 @@
+{# Shared building blocks. Colors: retained = --c-retained, churned = --c-churned. #}
+
+{% macro header(eyebrow, title, lead='') %}
+<header class="page-head">
+  <div>
+    <p class="eyebrow">{{ eyebrow }}</p>
+    <h1>{{ title }}</h1>
+    {% if lead %}<p class="lead">{{ lead }}</p>{% endif %}
+  </div>
+  {% if caller %}<div class="head-actions">{{ caller() }}</div>{% endif %}
+</header>
+{% endmacro %}
+
+{% macro filter_bar(options, chosen, labels, filtered, endpoint, extra={}) %}
+<form class="filters" method="get" data-auto aria-label="Filters">
+  {% for key, value in extra.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  {% for key, (label, any) in labels.items() %}
+  <label class="field"><span>{{ label }}</span>
+    <select name="{{ key }}">
+      <option value="">{{ any }}</option>
+      {% for v in options[key] %}<option value="{{ v }}"{% if chosen[key] == v %} selected{% endif %}>{{ v|name(key) }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <div class="filter-actions">
+    <button class="btn btn-quiet nojs">Apply</button>
+    {% if filtered %}<a class="btn btn-quiet" href="{{ url_for(endpoint, **extra) }}">Clear filters</a>{% endif %}
+  </div>
+</form>
+{% if filtered %}
+<p class="active-filters">Showing:
+  {% for key, value in chosen.items() if value %}<span class="chip">{{ labels[key][0] }}: <b>{{ value|name(key) }}</b></span>{% endfor %}
+</p>
+{% endif %}
+{% endmacro %}
+
+{% macro kpi(label, value, note='', tone='', tip='') %}
+<div class="kpi{% if tone %} kpi-{{ tone }}{% endif %}"{% if tip %} title="{{ tip }}"{% endif %}>
+  <p class="kpi-label">{{ label }}</p>
+  <p class="kpi-value">{{ value }}</p>
+  {% if note %}<p class="kpi-note">{{ note|safe }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro delta(value, base) %}{% if value is not none and base is not none %}{% set d = value - base %}<span class="delta {{ 'up' if d > 0.05 else ('down' if d < -0.05 else 'flat') }}">{{ '+' if d > 0 else '' }}{{ '%.1f'|format(d) }} pts</span> vs {{ base|pct }} overall{% endif %}{% endmacro %}
+
+{% macro legend() %}
+<ul class="legend" aria-label="Legend">
+  <li><i class="sw sw-retained"></i>Retained</li>
+  <li><i class="sw sw-churned"></i>Churned</li>
+</ul>
+{% endmacro %}
+
+{# Horizontal stacked bars: bar length = customers, split retained / churned. #}
+{% macro stacked(rows, column, average=none) %}
+{% set top = rows|map(attribute='customers')|max if rows else 1 %}
+<div class="stack-list">
+  {% for r in rows %}
+  {% set retained = r.customers - r.churned %}
+  <div class="stack-row" data-tip="{{ r.label|name(column) }} — {{ r.customers|num }} customers ({{ r.share|pct }}), {{ r.churned|num }} churned · {{ r.churn_rate|pct }} churn rate · {{ r.lost_revenue|money }}/mo lost">
+    <div class="stack-label"><span>{{ r.label|name(column) }}</span><small>{{ r.customers|num }} customers</small></div>
+    <div class="stack-track"><span class="stack-bar" style="width:{{ r.customers / top * 100 }}%">
+      <i class="seg-retained" style="flex:{{ retained }}"></i><i class="seg-churned" style="flex:{{ r.churned }}"></i></span></div>
+    <div class="stack-value"><b>{{ r.churn_rate|pct }}</b><small>churn</small></div>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# Churn-rate bars on a shared 0–max scale, with an average marker. #}
+{% macro rate_bars(rows, column, scale, average=none) %}
+<div class="rate-list">
+  {% for r in rows %}
+  <div class="rate-row" data-tip="{{ r.label|name(column) }}: {{ r.churned|num }} of {{ r.customers|num }} churned ({{ r.churn_rate|pct }}){% if r.customers < 100 %} · small group{% endif %}">
+    <span class="rate-label">{{ r.label|name(column) }}</span>
+    <span class="rate-track">
+      <i class="rate-bar" style="width:{{ r.churn_rate / scale * 100 }}%"></i>
+      {% if average is not none %}<i class="rate-avg" style="left:{{ average / scale * 100 }}%"></i>{% endif %}
+    </span>
+    <b class="rate-value">{{ r.churn_rate|pct }}</b>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro donut(part, total, label) %}
+{% set p = (part / total * 100) if total else 0 %}
+<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="{{ label }}">
+  <circle class="donut-ring" cx="21" cy="21" r="15.915" />
+  <circle class="donut-retained" cx="21" cy="21" r="15.915" stroke-dasharray="{{ [100 - p - 0.8, 0]|max }} {{ p + 0.8 }}" stroke-dashoffset="{{ 25 - p - 0.4 }}"><title>Retained: {{ total - part }} customers</title></circle>
+  <circle class="donut-churned" cx="21" cy="21" r="15.915" stroke-dasharray="{{ [p - 0.8, 0]|max }} {{ 100 - p + 0.8 }}" stroke-dashoffset="24.6"><title>Churned: {{ part }} customers</title></circle>
+</svg>
+{% endmacro %}
+
+{% macro tier(name) %}<span class="tier tier-{{ name|lower }}"><i aria-hidden="true"></i>{{ name }}</span>{% endmacro %}
+
+{% macro reliability(label) %}<span class="rel rel-{{ label|lower|replace(' ', '-') }}" title="{% if label == 'Reliable' %}At least 100 customers and a confidence interval narrower than 15 points{% elif label == 'Indicative' %}Fewer than 100 customers or a wide confidence interval: treat as a lead, not a conclusion{% else %}Fewer than 30 customers: not enough to draw conclusions{% endif %}">{{ label }}</span>{% endmacro %}
+
+{% macro empty(title, body, link='', link_text='') %}
+<div class="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4"/></svg>
+  <h2>{{ title }}</h2>
+  <p>{{ body }}</p>
+  {% if link %}<a class="btn" href="{{ link }}">{{ link_text }}</a>{% endif %}
+</div>
+{% endmacro %}

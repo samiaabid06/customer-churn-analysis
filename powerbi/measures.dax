@@ -1,0 +1,13 @@
+Total Customers = COUNTROWS(customers)
+
+Churned Customers = CALCULATE([Total Customers], customers[Churn] = "Yes")
+
+Churn Rate = DIVIDE([Churned Customers], [Total Customers])
+
+Retention Rate = 1 - [Churn Rate]
+
+Monthly Revenue = SUM(customers[MonthlyCharges])
+
+Lost Monthly Revenue = CALCULATE([Monthly Revenue], customers[Churn] = "Yes")
+
+Avg Tenure = AVERAGE(customers[tenure])

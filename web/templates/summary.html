@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Executive summary{% endblock %}
+{% block main %}
+{% call m.header("Executive summary", "Churn is costing " ~ s.lost_revenue|money ~ " a month",
+                 s.churned|num ~ " of " ~ s.customers|num ~ " customers (" ~ s.churn_rate|pct ~ ") have left, taking " ~ s.lost_share|pct ~ " of monthly charges with them.") %}
+  <button class="btn btn-quiet" type="button" data-print>Print or save as PDF</button>
+  <a class="btn" href="{{ url_for('report_csv') }}" data-export="summary report">Download report CSV</a>
+{% endcall %}
+
+<section class="kpis kpis-4" aria-label="Headline figures">
+  {{ m.kpi("Churn rate", s.churn_rate|pct, s.churned|num ~ " of " ~ s.customers|num ~ " customers", "churned") }}
+  {{ m.kpi("Retention rate", s.retention_rate|pct, s.retained|num ~ " customers still active", "retained") }}
+  {{ m.kpi("Monthly revenue lost", s.lost_revenue|money, s.lost_share|pct ~ " of " ~ s.revenue|money) }}
+  {{ m.kpi("Revenue in high-risk segments", tiers[0].revenue|money, tiers[0].customers|num ~ " active customers in segments with 40%+ historical churn", "warn") }}
+</section>
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="find-h">
+    <header class="card-head"><h2 id="find-h">What the data shows</h2></header>
+    <ol class="findings">
+      {% for i in insights[:5] %}
+      <li><b>{{ dims[i.dimension] }}:</b> {{ i.high.label|name(i.dimension) }} customers churn at {{ i.high.churn_rate|pct }} against {{ i.low.churn_rate|pct }} for {{ i.low.label|name(i.dimension) }}. This group accounts for {{ i.high.lost_share|pct(0) }} of lost revenue.</li>
+      {% endfor %}
+      {% if top %}<li><b>Largest high-risk segment:</b> {{ top.first }} customers with {{ top.second|name('InternetService') }} internet churn at {{ top.churn_rate|pct }} ({{ top.churned|num }} of {{ top.customers|num }}), {{ top.lost_revenue|money }} a month lost.</li>{% endif %}
+    </ol>
+  </section>
+
+  <section class="card" aria-labelledby="rec-h">
+    <header class="card-head"><h2 id="rec-h">Recommended actions</h2></header>
+    <ol class="findings">
+      <li><b>Convert month-to-month customers.</b> {{ groups.Contract[0].churn_rate|pct }} of month-to-month customers churn; two-year contracts lose {{ (groups.Contract|selectattr('label', 'equalto', 'Two year')|first).churn_rate|pct }}. Test an incentive to move to a one-year plan.</li>
+      <li><b>Invest in the first year.</b> {{ groups.TenureGroup[0].churn_rate|pct }} of customers in their first 12 months churn. Add onboarding check-ins during that window.</li>
+      <li><b>Bundle tech support for fiber.</b> Customers without tech support churn at {{ (groups.TechSupport|selectattr('label', 'equalto', 'No')|first).churn_rate|pct }}, against {{ (groups.TechSupport|selectattr('label', 'equalto', 'Yes')|first).churn_rate|pct }} with it. Trial free support for fiber customers.</li>
+      <li><b>Start with the campaign shortlist.</b> {{ shortlist.active|num }} active month-to-month customers in their first 12 months paying $70+ hold {{ shortlist.revenue|money }} a month; {{ shortlist.churn_rate|pct }} of customers with that profile have already left. <a href="{{ url_for('customers') }}">Open the list</a>.</li>
+    </ol>
+    <p class="note">These are associations in a single snapshot. Test each offer on a small group against a control group before rolling it out.</p>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="opp-h">
+  <header class="card-head"><div><h2 id="opp-h">Retention opportunity: active customers by risk tier</h2>
+  <p class="sub">Each active customer is placed in a tier by the historical churn rate of their segment (contract × internet service × tenure band). This is a transparent lookup, not a prediction for individuals.</p></div></header>
+  {% set total_rev = tiers|sum(attribute='revenue') or 1 %}
+  <div class="tier-grid">
+    {% for t in tiers %}
+    <div class="tier-card">
+      {{ m.tier(t.tier) }}
+      <p class="kpi-value">{{ t.revenue|money }}</p>
+      <p class="kpi-note">{{ t.customers|num }} active customers · {{ (t.revenue / total_rev * 100)|pct(0) }} of active revenue</p>
+      <div class="hbar hbar-thin"><i class="seg-tier-{{ t.tier|lower }}" style="flex:{{ t.revenue }}"></i><i class="seg-rest" style="flex:{{ total_rev - t.revenue }}"></i></div>
+      {% if t.tier != 'Unrated' %}<a href="{{ url_for('customers', contract='all', max_tenure=72, min_charge=0, tier=t.tier, sort='risk') }}">View customers</a>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <p class="note">High: segment churn 40% or more. Moderate: 20–40%. Low: under 20%. Unrated: segment has fewer than {{ risk_min }} customers.</p>
+</section>
+
+<section class="card" aria-labelledby="imp-h">
+  <header class="card-head"><div><h2 id="imp-h">Revenue impact breakdown</h2><p class="sub">Monthly revenue lost and churn rate for each group.</p></div></header>
+  <div class="grid grid-2 grid-flat">
+    {% for column in ['Contract', 'TenureGroup', 'InternetService', 'PaymentMethod'] %}
+    <div class="scroll"><table class="compact">
+      <caption>{{ dims[column] }}</caption>
+      <thead><tr><th>Group</th><th class="n">Customers</th><th class="n">Churn rate</th><th class="n">Lost / month</th><th class="n">Share of loss</th></tr></thead>
+      <tbody>{% for r in groups[column] %}<tr><td>{{ r.label|name(column) }}</td><td class="n">{{ r.customers|num }}</td><td class="n">{{ r.churn_rate|pct }}</td><td class="n">{{ r.lost_revenue|money }}</td><td class="n">{{ r.lost_share|pct }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endfor %}
+  </div>
+</section>
+<p class="print-only note">Generated {{ today.isoformat() }} from the IBM Telco Customer Churn sample ({{ s.customers|num }} customers).</p>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<div class="message">{{ empty(title, body, url_for('overview'), 'Go to the overview') }}</div>
+{% endblock %}

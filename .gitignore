@@ -1,0 +1,26 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Local data built by run_pipeline.py (the deployment snapshot in data/snapshot/ IS committed)
+data/churn.db
+data/snapshot/*.tmp
+data/processed/*.csv
+
+# Tools and OS
+.vercel/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

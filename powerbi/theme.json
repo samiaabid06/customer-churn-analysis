@@ -1,0 +1,7 @@
+{
+  "name": "Churn dashboard",
+  "dataColors": ["#1F5F99", "#FFD21F", "#55616D", "#7FA8CC", "#17212B"],
+  "background": "#FFFFFF",
+  "foreground": "#17212B",
+  "tableAccent": "#1F5F99"
+}
