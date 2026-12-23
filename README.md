@@ -315,4 +315,4 @@ customer-churn-analysis/
 
 ## License
 
-The code is released under the MIT License; add a `LICENSE` file before publishing if you want this to apply formally. The dataset belongs to IBM and is used here as public sample data. The Archivo font is licensed under the SIL Open Font License (`public/static/fonts/OFL.txt`).
+The code is released under the MIT License. The dataset belongs to IBM and is used here as public sample data. The Archivo font is licensed under the SIL Open Font License (`public/static/fonts/OFL.txt`).
